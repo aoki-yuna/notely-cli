@@ -1,8 +1,8 @@
-//! Core library for `aoki-notes-cli`.
+//! Core library for `notely-cli`.
 //!
 //! The on-disk format is exactly the JSON backup produced by the
-//! [Aoki Notes](https://github.com/aoki-yuna/aoki-notes) Android app
-//! (`app: "aoki-notes"`, `version: 1`), so a backup exported from the phone
+//! [Notely](https://github.com/aoki-yuna/notely) Android app
+//! (`app: "notely"`, `version: 1`), so a backup exported from the phone
 //! can be searched, edited, and re-imported from the terminal.
 
 use serde::{Deserialize, Serialize};
@@ -56,7 +56,7 @@ pub struct Library {
 impl Default for Library {
     fn default() -> Self {
         Library {
-            app: "aoki-notes".to_string(),
+            app: "notely".to_string(),
             version: FORMAT_VERSION,
             exported_at: now_millis(),
             folders: Vec::new(),
@@ -114,9 +114,9 @@ impl Library {
         }
         let text = fs::read_to_string(path)?;
         let lib: Library = serde_json::from_str(&text)?;
-        if lib.app != "aoki-notes" {
+        if lib.app != "notely" {
             return Err(Error::Invalid(format!(
-                "{} is not an Aoki Notes backup (app = {:?})",
+                "{} is not a Notely backup (app = {:?})",
                 path.display(),
                 lib.app
             )));

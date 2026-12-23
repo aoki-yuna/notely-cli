@@ -1,4 +1,4 @@
-use aoki_notes_cli::{note_to_markdown, parse_markdown, slugify, Library};
+use notely_cli::{note_to_markdown, parse_markdown, slugify, Library};
 
 fn sample() -> Library {
     let mut lib = Library::default();
@@ -104,7 +104,7 @@ fn json_round_trip_matches_android_format() {
 
 #[test]
 fn load_rejects_foreign_json() {
-    let dir = std::env::temp_dir().join("aoki-notes-cli-test");
+    let dir = std::env::temp_dir().join("notely-cli-test");
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("foreign.json");
     std::fs::write(&path, r#"{"app":"other","version":1,"notes":[]}"#).unwrap();

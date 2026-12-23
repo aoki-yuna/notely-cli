@@ -1,5 +1,5 @@
-use aoki_notes_cli::{note_to_markdown, parse_markdown, slugify, Library, Note, Result};
 use clap::{Parser, Subcommand};
+use notely_cli::{note_to_markdown, parse_markdown, slugify, Library, Note, Result};
 use std::fs;
 use std::io::Read;
 use std::path::PathBuf;
@@ -7,15 +7,15 @@ use std::process::ExitCode;
 
 #[derive(Parser)]
 #[command(
-    name = "aoki-notes",
+    name = "notely",
     version,
-    about = "Companion CLI for Aoki Notes: search, edit, and export your notes from the terminal",
-    long_about = "Works directly on the JSON backup exported by the Aoki Notes Android app.\n\
-                  Point --db (or $AOKI_NOTES_DB) at your backup file; a missing file starts empty."
+    about = "Companion CLI for Notely: search, edit, and export your notes from the terminal",
+    long_about = "Works directly on the JSON backup exported by the Notely Android app.\n\
+                  Point --db (or $NOTELY_DB) at your backup file; a missing file starts empty."
 )]
 struct Cli {
-    /// Path to the Aoki Notes JSON backup
-    #[arg(long, env = "AOKI_NOTES_DB", default_value = "aoki-notes.json")]
+    /// Path to the Notely JSON backup
+    #[arg(long, env = "NOTELY_DB", default_value = "notely.json")]
     db: PathBuf,
 
     #[command(subcommand)]
@@ -123,10 +123,11 @@ fn run(cli: Cli) -> Result<()> {
             }
         }
         Command::Show { id } => {
-            let note =
-                lib.notes.iter().find(|n| n.id == id).ok_or_else(|| {
-                    aoki_notes_cli::Error::NotFound(format!("no note with id {id}"))
-                })?;
+            let note = lib
+                .notes
+                .iter()
+                .find(|n| n.id == id)
+                .ok_or_else(|| notely_cli::Error::NotFound(format!("no note with id {id}")))?;
             print!("{}", note_to_markdown(&lib, note));
         }
         Command::Add {

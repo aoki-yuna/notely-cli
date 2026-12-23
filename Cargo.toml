@@ -1,10 +1,10 @@
 [package]
-name = "aoki-notes-cli"
+name = "notely-cli"
 version = "0.1.0"
 edition = "2021"
-description = "Companion CLI for Aoki Notes: search, edit, and export your notes from the terminal"
+description = "Companion CLI for Notely: search, edit, and export your notes from the terminal"
 license = "MIT"
-repository = "https://github.com/aoki-yuna/aoki-notes-cli"
+repository = "https://github.com/aoki-yuna/notely-cli"
 keywords = ["notes", "markdown", "cli", "android"]
 categories = ["command-line-utilities"]
 
@@ -17,3 +17,7 @@ serde_json = "1"
 lto = true
 codegen-units = 1
 strip = true
+
+[[bin]]
+name = "notely"
+path = "src/main.rs"

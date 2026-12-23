@@ -1,41 +1,41 @@
-# aoki-notes-cli
+# notely-cli
 
-Companion command-line tool for [Aoki Notes](https://github.com/aoki-yuna/aoki-notes), written in Rust.
+Companion command-line tool for [Notely](https://github.com/aoki-yuna/notely), written in Rust.
 
 It works directly on the JSON backup exported from the Android app, so you can search, add, organize, and export your notes from the terminal, then import the same file back into the app. No server, no account, one file.
 
 ## Install
 
 ```bash
-cargo install --git https://github.com/aoki-yuna/aoki-notes-cli
+cargo install --git https://github.com/aoki-yuna/notely-cli
 ```
 
 Or build from source:
 
 ```bash
-git clone https://github.com/aoki-yuna/aoki-notes-cli
-cd aoki-notes-cli
+git clone https://github.com/aoki-yuna/notely-cli
+cd notely-cli
 cargo build --release
 ```
 
 ## Usage
 
-Point `--db` at your backup file (or set `AOKI_NOTES_DB`). A missing file starts as an empty library.
+Point `--db` at your backup file (or set `NOTELY_DB`). A missing file starts as an empty library.
 
 ```bash
-export AOKI_NOTES_DB=~/aoki-notes-backup.json
+export NOTELY_DB=~/notely-backup.json
 
-aoki-notes list                          # pinned first, then newest
-aoki-notes list --folder Travel --tag food
-aoki-notes search fukuoka                # titles, bodies, and tags
-aoki-notes show 3                        # print as Markdown with front matter
-aoki-notes add --title "Ideas" --folder Work --tags dev,rust --file ideas.md
-echo "quick thought" | aoki-notes add --title "Quick thought"
-aoki-notes pin 3
-aoki-notes archive 3
-aoki-notes folders
-aoki-notes tags
-aoki-notes stats
+notely list                          # pinned first, then newest
+notely list --folder Travel --tag food
+notely search fukuoka                # titles, bodies, and tags
+notely show 3                        # print as Markdown with front matter
+notely add --title "Ideas" --folder Work --tags dev,rust --file ideas.md
+echo "quick thought" | notely add --title "Quick thought"
+notely pin 3
+notely archive 3
+notely folders
+notely tags
+notely stats
 ```
 
 ### Markdown export and import
@@ -43,14 +43,14 @@ aoki-notes stats
 Export every note as a Markdown file with YAML front matter, ready for any static site generator or plain-text workflow:
 
 ```bash
-aoki-notes export-md ./notes
+notely export-md ./notes
 # ./notes/1-trip-to-fukuoka.md
 ```
 
 Import a directory of Markdown files back into the library. Front matter (`title`, `folder`, `tags`) is honored:
 
 ```bash
-aoki-notes import-md ./notes
+notely import-md ./notes
 ```
 
 ## How it works
@@ -59,7 +59,7 @@ The backup format is shared with the Android app:
 
 ```json
 {
-  "app": "aoki-notes",
+  "app": "notely",
   "version": 1,
   "folders": [{ "id": 1, "name": "Travel" }],
   "notes": [
@@ -92,7 +92,7 @@ CI runs formatting, Clippy with warnings denied, the test suite, and a release b
 
 ## 日本語
 
-aoki-notes-cli は、Android アプリ Aoki Notes の JSON バックアップをターミナルから検索・編集・エクスポートできる Rust 製のコンパニオンツールです。Markdown 形式での一括エクスポートとインポートにも対応しています。
+notely-cli は、Android アプリ Notely の JSON バックアップをターミナルから検索・編集・エクスポートできる Rust 製のコンパニオンツールです。Markdown 形式での一括エクスポートとインポートにも対応しています。
 
 ## License
 
