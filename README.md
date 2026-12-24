@@ -36,6 +36,33 @@ notely archive 3
 notely folders
 notely tags
 notely stats
+notely check                         # integrity: duplicate ids, orphan folders, ...
+notely dupes                         # exact + near-duplicate notes (--threshold 0.85)
+```
+
+### Ranked search
+
+`search --ranked` uses a TF-IDF inverted index (title ×3, tags ×2, body ×1)
+with snippets. Query syntax: bare terms (all must match; 3+ characters also
+prefix-match), `"quoted phrases"`, `-excluded`, `tag:dev`, `folder:Work`.
+
+```bash
+notely search --ranked 'kot tag:dev -java'
+notely search --ranked '"canal city"' --limit 5
+```
+
+### Merging backups
+
+Merge another backup into yours. With `--base` (the last common ancestor)
+it is a field-level three-way merge: one-sided edits win, tags set-merge,
+deletions beat unchanged notes, and delete-vs-modify is a conflict. Without
+`--base`, differing notes that share an id are conflicts. Folders match by
+name, since ids are assigned per device.
+
+```bash
+notely merge phone-backup.json --base last-sync.json --dry-run
+notely merge phone-backup.json --base last-sync.json --strategy keep-both
+# strategies: newer (default), ours, theirs, keep-both (conflict copies)
 ```
 
 ### Markdown export and import
@@ -51,6 +78,18 @@ Import a directory of Markdown files back into the library. Front matter (`title
 
 ```bash
 notely import-md ./notes
+```
+
+### HTML and CSV
+
+Export one self-contained HTML page (safe Markdown subset; raw HTML in
+notes is escaped), or CSV (RFC 4180 quoting, tags joined with `;`) that
+round-trips through `import-csv`:
+
+```bash
+notely export-html notes.html
+notely export-csv notes.csv
+notely import-csv notes.csv
 ```
 
 ## How it works

@@ -1,5 +1,8 @@
-use clap::{Parser, Subcommand};
-use notely_cli::{note_to_markdown, parse_markdown, slugify, Library, Note, Result};
+use clap::{Parser, Subcommand, ValueEnum};
+use notely_cli::merge::{merge_libraries, ConflictKind, Strategy};
+use notely_cli::search::Index;
+use notely_cli::{analysis, export, note_to_markdown, parse_markdown, slugify};
+use notely_cli::{Error, Library, Note, Result};
 use std::fs;
 use std::io::Read;
 use std::path::PathBuf;
@@ -41,6 +44,13 @@ enum Command {
         query: String,
         #[arg(long)]
         archived: bool,
+        /// Ranked full-text search (TF-IDF index; supports "phrases",
+        /// -excluded, tag:dev, folder:Work, and prefix matching)
+        #[arg(long)]
+        ranked: bool,
+        /// Maximum ranked results
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
     },
     /// Print one note as Markdown
     Show { id: i64 },
@@ -76,8 +86,55 @@ enum Command {
     },
     /// Import Markdown files from a directory
     ImportMd { dir: PathBuf },
+    /// Export every note to one self-contained HTML page
+    ExportHtml { file: PathBuf },
+    /// Export every note as CSV (RFC 4180)
+    ExportCsv { file: PathBuf },
+    /// Import notes from a CSV file with a header row
+    ImportCsv { file: PathBuf },
+    /// Merge another backup into this one (three-way with --base)
+    Merge {
+        /// The other backup JSON to merge in
+        other: PathBuf,
+        /// Common-ancestor backup for a three-way merge
+        #[arg(long)]
+        base: Option<PathBuf>,
+        /// How conflicts resolve
+        #[arg(long, value_enum, default_value_t = StrategyArg::Newer)]
+        strategy: StrategyArg,
+        /// Report what would happen without writing
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Find exact and near-duplicate notes
+    Dupes {
+        /// Minimum token similarity, 0.0-1.0 (1.0 = exact only)
+        #[arg(long, default_value_t = 0.85)]
+        threshold: f64,
+    },
+    /// Check backup integrity (duplicate ids, orphan folders, ...)
+    Check,
     /// Library statistics
     Stats,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum StrategyArg {
+    Ours,
+    Theirs,
+    Newer,
+    KeepBoth,
+}
+
+impl From<StrategyArg> for Strategy {
+    fn from(arg: StrategyArg) -> Strategy {
+        match arg {
+            StrategyArg::Ours => Strategy::Ours,
+            StrategyArg::Theirs => Strategy::Theirs,
+            StrategyArg::Newer => Strategy::Newer,
+            StrategyArg::KeepBoth => Strategy::KeepBoth,
+        }
+    }
 }
 
 fn main() -> ExitCode {
@@ -114,12 +171,35 @@ fn run(cli: Cli) -> Result<()> {
                 .collect();
             print_notes(&lib, &notes);
         }
-        Command::Search { query, archived } => {
-            let notes = lib.search(&query, archived);
-            if notes.is_empty() {
-                println!("No notes match {query:?}.");
+        Command::Search {
+            query,
+            archived,
+            ranked,
+            limit,
+        } => {
+            if ranked {
+                let hits = Index::build(&lib).search(&lib, &query, archived, limit);
+                if hits.is_empty() {
+                    println!("No notes match {query:?}.");
+                }
+                for hit in hits {
+                    let title = if hit.note.title.is_empty() {
+                        "Untitled"
+                    } else {
+                        &hit.note.title
+                    };
+                    println!("{:>4}  [{:.2}] {title}", hit.note.id, hit.score);
+                    if !hit.snippet.is_empty() {
+                        println!("      {}", hit.snippet);
+                    }
+                }
             } else {
-                print_notes(&lib, &notes);
+                let notes = lib.search(&query, archived);
+                if notes.is_empty() {
+                    println!("No notes match {query:?}.");
+                } else {
+                    print_notes(&lib, &notes);
+                }
             }
         }
         Command::Show { id } => {
@@ -226,16 +306,126 @@ fn run(cli: Cli) -> Result<()> {
             lib.save(&cli.db)?;
             println!("Imported {imported} notes from {}.", dir.display());
         }
-        Command::Stats => {
-            let active = lib.notes.iter().filter(|n| !n.archived).count();
-            let archived = lib.notes.len() - active;
-            let pinned = lib.notes.iter().filter(|n| n.pinned).count();
+        Command::ExportHtml { file } => {
+            fs::write(&file, export::library_to_html(&lib))?;
+            println!("Exported {} notes to {}.", lib.notes.len(), file.display());
+        }
+        Command::ExportCsv { file } => {
+            fs::write(&file, export::library_to_csv(&lib))?;
+            println!("Exported {} notes to {}.", lib.notes.len(), file.display());
+        }
+        Command::ImportCsv { file } => {
+            let text = fs::read_to_string(&file)?;
+            let imported = export::import_csv(&mut lib, &text)?;
+            lib.save(&cli.db)?;
+            println!("Imported {imported} notes from {}.", file.display());
+        }
+        Command::Merge {
+            other,
+            base,
+            strategy,
+            dry_run,
+        } => {
+            let load_existing = |path: &PathBuf| -> Result<Library> {
+                if !path.exists() {
+                    return Err(Error::Invalid(format!("{} does not exist", path.display())));
+                }
+                Library::load(path)
+            };
+            let theirs = load_existing(&other)?;
+            let base_lib = base.as_ref().map(load_existing).transpose()?;
+            let outcome = merge_libraries(base_lib.as_ref(), &lib, &theirs, strategy.into());
+            let report = &outcome.1;
             println!(
-                "Notes:    {} ({active} active, {archived} archived, {pinned} pinned)",
-                lib.notes.len()
+                "Merge: {} added, {} updated, {} deleted, {} unchanged, {} conflict(s).",
+                report.added,
+                report.updated,
+                report.deleted,
+                report.unchanged,
+                report.conflicts.len()
             );
-            println!("Folders:  {}", lib.folders.len());
-            println!("Tags:     {}", lib.all_tags().len());
+            for conflict in &report.conflicts {
+                let kind = match conflict.kind {
+                    ConflictKind::BothModified => "both modified",
+                    ConflictKind::DeleteVsModify => "delete vs modify",
+                    ConflictKind::BothAdded => "both added",
+                };
+                let fields = if conflict.fields.is_empty() {
+                    String::new()
+                } else {
+                    format!(" [{}]", conflict.fields.join(", "))
+                };
+                println!(
+                    "  conflict: note {} {:?} ({kind}){fields} -> {}",
+                    conflict.note_id, conflict.title, conflict.resolution
+                );
+            }
+            if dry_run {
+                println!("Dry run: nothing written.");
+            } else {
+                let mut merged = outcome.0;
+                merged.save(&cli.db)?;
+                println!("Merged library written to {}.", cli.db.display());
+            }
+        }
+        Command::Dupes { threshold } => {
+            let groups = analysis::duplicates(&lib, threshold);
+            if groups.is_empty() {
+                println!("No duplicates at threshold {threshold:.2}.");
+            }
+            for group in groups {
+                let kind = if group.exact { "exact" } else { "near" };
+                let ids: Vec<String> = group.note_ids.iter().map(i64::to_string).collect();
+                println!(
+                    "{kind} duplicates ({:.0}% similar): notes {}",
+                    group.similarity * 100.0,
+                    ids.join(", ")
+                );
+            }
+        }
+        Command::Check => {
+            let issues = analysis::validate(&lib);
+            if issues.is_empty() {
+                println!("OK: {} notes, no integrity problems.", lib.notes.len());
+            } else {
+                for issue in &issues {
+                    println!("problem: {issue}");
+                }
+                return Err(Error::Invalid(format!(
+                    "{} integrity problem(s)",
+                    issues.len()
+                )));
+            }
+        }
+        Command::Stats => {
+            let s = analysis::statistics(&lib);
+            println!(
+                "Notes:    {} ({} active, {} archived, {} pinned)",
+                s.notes, s.active, s.archived, s.pinned
+            );
+            println!("Folders:  {}", s.folders);
+            println!("Tags:     {}", s.tags);
+            println!(
+                "Words:    {} total, {:.1} avg, {} median, {} empty bodies",
+                s.total_words, s.avg_words, s.median_words, s.empty_bodies
+            );
+            if let Some((id, title, words)) = &s.longest {
+                println!("Longest:  note {id} {title:?} ({words} words)");
+            }
+            for (folder, count) in &s.per_folder {
+                println!("  folder {folder}: {count}");
+            }
+            if !s.top_tags.is_empty() {
+                let tags: Vec<String> = s
+                    .top_tags
+                    .iter()
+                    .map(|(t, c)| format!("#{t} ({c})"))
+                    .collect();
+                println!("Top tags: {}", tags.join(", "));
+            }
+            for (month, count) in &s.per_month {
+                println!("  created {month}: {count}");
+            }
         }
     }
     Ok(())

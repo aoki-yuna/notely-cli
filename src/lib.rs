@@ -5,6 +5,11 @@
 //! (`app: "notely"`, `version: 1`), so a backup exported from the phone
 //! can be searched, edited, and re-imported from the terminal.
 
+pub mod analysis;
+pub mod export;
+pub mod merge;
+pub mod search;
+
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fs;
